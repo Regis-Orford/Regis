@@ -248,7 +248,7 @@ const APP_CONFIG = {
       issues: ['Ornières / érosion importante', 'Arbres/branches tombés sur le sentier', 'Pont/passerelle endommagé', 'Obstacle technique endommagé (saut, module, virage relevé)', 'Signalisation manquante/endommagée', 'Boue excessive / sentier détrempé'] },
     // Lifts (Remontées mécaniques): listed so reports can be filed against them; no difficulty,
     // never inspected (see inspectionKinds)
-    lift:     { label: 'Remontée', idPrefix: 'lift',  map: 'ski-downhill', geoMap: 'ski-downhill-geo' }
+    lift:     { label: 'Remontée', idPrefix: 'lift',  map: 'ski-downhill', geoMap: 'ski-downhill-geo', openModes: ['progressive'] }   // Fermé, Ouvert, Ouverture progressive
   },
   difficulties: {
     'green':        { label: 'Verte',        icon: '🟢' },
@@ -259,20 +259,33 @@ const APP_CONFIG = {
   // Sub-types, entered in Administration > Sentiers: a downhill trail is a Piste (default), a Sous-bois or a Parc à neige
   // (trails/{id}.trailType, + surfaceAcres); a lift is a Remontée (default) or a Tapis magique (trails/{id}.liftType).
   trailTypes: {
-    piste:    { label: 'Piste' },
-    sousbois: { label: 'Sous-bois' },
+    piste:    { label: 'Piste', plainOpenLabel: 'Ouvert non damé' },   // plainOpenLabel: this type has the open states below
+    sousbois: { label: 'Sous-bois' },                                  // the others are just Ouvert or Fermé
     parc:     { label: 'Parc à neige' }
   },
   liftTypes: {
     remontee: { label: 'Remontée' },
     tapis:    { label: 'Tapis magique' }
   },
-  // What a downhill trail can be once it is open (trails/{id}.openMode; none = plain "Ouvert"). Régis gère shows
-  // 'progressive' in orange (to remind the manager to update it once fully open), the public page in green.
+  // What a PISTE can be once it is open (trails/{id}.openMode; none = "Ouvert non damé", see trailTypes.piste). Régis gère
+  // and the public pages show 'progressive' in orange (not fully open yet: to be updated once it is). Sous-bois and
+  // Parc à neige have no such state: an openMode they still carry is ignored. A LIFT can be 'progressive' (trailKinds.lift.openModes).
   openModes: {
     groomed:     { label: 'Ouvert damé' },
     progressive: { label: 'Ouverture progressive' }
   },
+  // The INTERNAL technical codes of a lift stop (js/services/lift-service.js), in the order of the buttons; never public. The first one is
+  // the normal state. ends: closes the incident. motor: ask which motor. bypass: 'optional' (dérivation or not) | 'always'.
+  // timerMinutes: a countdown; again: the choice that restarts it. A new code is one line here.
+  liftCodes: [
+    { id: 'vert',   label: 'Vert',   color: '#97c459', ink: '#173404', ends: true },
+    { id: 'jaune',  label: 'Jaune',  color: '#ffe066', ink: '#412402', timerMinutes: 15, again: 'Maintenu 15 min' },
+    { id: 'bleu',   label: 'Bleu',   color: '#85b7eb', ink: '#042c53', motor: true, bypass: 'optional' },
+    { id: 'mauve',  label: 'Mauve',  color: '#afa9ec', ink: '#26215c', motor: true, bypass: 'always' },
+    { id: 'orange', label: 'Orange', color: '#f7a04b', ink: '#412402' },
+    { id: 'rouge',  label: 'Rouge',  color: '#f09595', ink: '#501313', ends: true }
+  ],
+  liftMotors: { electrique: 'Moteur électrique', secours: 'Moteur de secours' },
   // The difficulties each kind of trail can have, easiest first
   difficultyScales: {
     uphill:   ['green', 'blue', 'black'],
@@ -352,9 +365,11 @@ const APP_CONFIG = {
     meteo: {
       title: 'Remontées & Météo',
       items: [
-        { id: 'meteo-report', label: 'Relevés', icon: '🌡️', href: 'pages/meteo-report.html' },
-        { id: 'meteo-stats', label: 'Admin', icon: '⚙️', href: 'pages/meteo-stats.html', admin: true }
-        // no separate "Gestion": readings are listed, corrected (and deleted by the system admin) on the Relevés page
+        { id: 'meteo-report', label: 'Météo', icon: '🌡️', href: 'pages/meteo-report.html' },
+        { id: 'meteo-lifts', label: 'Remontées', icon: '🚠', href: 'pages/meteo-lifts.html' },
+        { id: 'meteo-stats', label: 'Admin Météo', icon: '⚙️', href: 'pages/meteo-stats.html', admin: true },
+        { id: 'meteo-lift-log', label: 'Admin remontées', icon: '📋', href: 'pages/meteo-lift-log.html', admin: true }   // incidents and journal of the lifts, read only
+        // no separate "Gestion": readings are listed, corrected (and deleted by the system admin) on the Météo page
       ]
     },
     regis: {
@@ -400,6 +415,8 @@ Object.freeze(APP_CONFIG.trailKinds);
 Object.freeze(APP_CONFIG.trailTypes);
 Object.freeze(APP_CONFIG.liftTypes);
 Object.freeze(APP_CONFIG.openModes);
+Object.freeze(APP_CONFIG.liftCodes);
+Object.freeze(APP_CONFIG.liftMotors);
 Object.freeze(APP_CONFIG.difficulties);
 Object.freeze(APP_CONFIG.difficultyScales);
 Object.freeze(APP_CONFIG.labels);

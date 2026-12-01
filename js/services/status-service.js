@@ -12,9 +12,9 @@
  *                             - always the OPPOSITE of the trail's status (an inspection that agrees with the status
  *                             clears it); a newer inspection replaces an older recommendation.
  *
- * trails/{id}.openMode, note   downhill trails only: the sub-state of an open trail ('groomed' = Ouvert damé, 'progressive' = Ouverture
- *                             progressive; none = plain Ouvert) and a free comment (<= 200 characters), both kept until the next change
- *                             of status or of the window (a new status clears them).
+ * trails/{id}.openMode, note   descents and lifts: the sub-state of an open piste or lift ('groomed' = Ouvert damé, 'progressive' = Ouverture
+ *                             progressive, the only one of a lift; none = Ouvert (non damé); sous-bois and parc à neige have none) and a free comment
+ *                             (<= 200 characters), both kept until the next change of status or of the window (a new status clears them).
  *
  * trail_inspections/{id}.recommendationOutcome  written when the manager decides what to do with that inspection's recommendation:
  *                             { decision: 'accepted'|'ignored', status, byUid, byName, at } - so whoever opens the inspection in
@@ -22,7 +22,7 @@
  *
  * status_log/{id}
  *   network, trailId, trailName, trailNumber, kind, sector, sectorName   what was changed
- *   action       'status' (the status was switched) | 'detail' (same status, the sub-state or the comment of a downhill trail changed)
+ *   action       'status' (the status was switched) | 'detail' (same status, the sub-state or the comment changed)
  *                | 'ignore' (a recommendation was dismissed, the status stays)
  *   from, to     the status before and after ('open' | 'closed' | 'unknown')
  *   openMode, fromOpenMode   the sub-state after / before ('groomed' | 'progressive'): only present when there is one
@@ -121,7 +121,8 @@ const StatusService = (() => {
 
   /**
    * Switches trails to `status` ('open' | 'closed'). Only the trails whose status is different are written.
-   * ctx: { user: {uid, name}, app: 'regis'|'meteo', mode, scope, reason, sectorNames: {sectorId: name} }.
+   * ctx: { user: {uid, name}, app: 'regis'|'meteo', mode, scope, reason, sectorNames: {sectorId: name}, openModeFor }.
+   * openModeFor(trail), optional: the sub-state a trail gets when it is opened (Régis gère opens a piste as 'groomed').
    * A recommendation that says the new status is accepted (and removed from the trail). Returns { changed, skipped }.
    */
   async function change(db, fb, trails, status, ctx) {
@@ -137,10 +138,11 @@ const StatusService = (() => {
         if (rec && rec.status === status) accepted.push(rec);
         if (t.recommendation && (!rec || rec.status === status)) patch.recommendation = null;   // accepted (or stale)
         // a new status ends what described the old one: the sub-state ("Ouvert damé") and the comment
-        if (t.openMode) patch.openMode = null;
+        const mode = openedMode(t, status, ctx);
+        if (mode || t.openMode) patch.openMode = mode;
         if (t.note) patch.note = null;
         batch.update(db.collection('trails').doc(t.id), patch);
-        batch.set(db.collection(LOG).doc(), logLine(t, Object.assign({ action: 'status', from: statusOf(t), to: status, decision: rec && rec.status === status ? 'accepted' : null }, modeFields(t, null)), ctx, fb, batchId));
+        batch.set(db.collection(LOG).doc(), logLine(t, Object.assign({ action: 'status', from: statusOf(t), to: status, decision: rec && rec.status === status ? 'accepted' : null }, modeFields(t, mode)), ctx, fb, batchId));
       });
       await batch.commit();
     }
@@ -150,6 +152,11 @@ const StatusService = (() => {
 
   /** The sub-state of a downhill trail ('groomed' | 'progressive') or null; only an open trail has one */
   const openModeOf = t => (t && t.status === 'open' && (t.openMode === 'groomed' || t.openMode === 'progressive')) ? t.openMode : null;
+  /** The sub-state a trail gets as it is opened by change() (ctx.openModeFor), or null */
+  function openedMode(trail, status, ctx) {
+    const mode = status === 'open' && ctx.openModeFor ? ctx.openModeFor(trail) : null;
+    return mode === 'groomed' || mode === 'progressive' ? mode : null;
+  }
   const NOTE_MAX = 200;
   const noteText = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
 
@@ -163,7 +170,7 @@ const StatusService = (() => {
   }
 
   /**
-   * One downhill trail, in the window of Régis gère: the new status, the sub-state when it is open ('groomed' | 'progressive' | null =
+   * One descent or lift, in the state window (status-window.js): the new status, the sub-state when it is open ('groomed' | 'progressive' | null =
    * plain "Ouvert") and a free comment (kept until the next change). Written even when the status stays the same (Ouvert -> Ouvert damé,
    * or only the comment changed); nothing is written when nothing differs. Recommendation: accepted when it says the new status, like change().
    * The log line says what the person typed (reason); its action is 'status' when the status switched, else 'detail'.
