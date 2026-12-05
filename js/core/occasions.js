@@ -8,9 +8,14 @@
  *
  * The list below is the ONLY place to change dates, colours and texts.
  *   from / to    [month, day], both included, every year. from after to (31 déc -> 1 jan) wraps the year.
+ *   year         optional: the occasion only exists in that year (a one-off event, e.g. Ski Ta Vie 2027)
  *   easter       { before, after }: days around Easter Sunday (2 = Good Friday, 1 = Easter Monday)
  *   colors       [header from, header to, banner background] - white text sits on all three
- *   effect       'snow' | 'confetti' | 'icons' | null - what falls on the portal (icons: the characters of `fall`)
+ *   effect       'snow' | 'confetti' | 'icons' | 'image' | null - what falls on the portal (icons: the characters of `fall`; image: the picture `fallImage`,
+ *                a path from the site root, on a small plate of the banner colour so that even a white logo can be read on a light page)
+ *   mix          optional, with 'snow': characters that fall in the middle of the flakes, one piece out of 7, taken in turn (Noël: Santa Claus, reindeer, gifts, tree)
+ *   alsoSnow     optional, with 'confetti': snowflakes fall in between (one piece out of 3) (Nouvel An)
+ *   fireworks    optional: bursts of sparks in the upper part of the portal, one about every 1.5 s (Nouvel An)
  *
  * Preview before the day (stays for the browser tab): add ?occasion=noel to any page address,
  * ?occasion=off to switch it off again. The ids are the ones below.
@@ -25,12 +30,14 @@ const Occasions = (function () {
   'use strict';
 
   const LIST = [
-    { id: 'noel',          name: 'Noël',                      from: [12, 24], to: [12, 26], colors: ['#b3202a', '#8c1720', '#1f6b3a'], icons: ['🎄', '🎁'], effect: 'snow',
+    { id: 'noel',          name: 'Noël',                      from: [12, 24], to: [12, 26], colors: ['#b3202a', '#8c1720', '#1f6b3a'], icons: ['🎄', '🎁'], effect: 'snow', mix: ['🎅', '🦌', '🎁', '🎅', '🎄', '🎁'],
       text: 'Joyeux Noël de la part de toute l’équipe d’Orford' },
-    { id: 'nouvel-an',     name: 'Nouvel An',                 from: [12, 31], to: [1, 1],   colors: ['#1c2a5c', '#10193d', '#8a6d12'], icons: ['🎆', '🥂'], effect: 'confetti',
+    { id: 'nouvel-an',     name: 'Nouvel An',                 from: [12, 31], to: [1, 1],   colors: ['#1c2a5c', '#10193d', '#8a6d12'], icons: ['🎆', '🥂'], effect: 'confetti', alsoSnow: true, fireworks: true,
       text: 'Bonne année ! Tous nos vœux à toute l’équipe' },
     { id: 'saint-valentin', name: 'Saint-Valentin',           from: [2, 14],  to: [2, 14],  colors: ['#c2185b', '#8e1043', '#7a0f38'], icons: ['💝', '💝'], effect: 'icons', fall: ['💗', '💝', '❤️'],
       text: 'Bonne Saint-Valentin à toute l’équipe' },
+    { id: 'ski-ta-vie',    name: 'Ski Ta Vie 2027',           year: 2027, from: [3, 10], to: [3, 13], colors: ['#0e6ba8', '#08416b', '#0e6ba8'], icons: ['⛷️', '🎿'], effect: 'image', fallImage: 'assets/icons/Logo SkiTaVie.webp',
+      text: 'Ski Ta Vie : les 12 et 13 mars 2027 au Mont Orford !' },
     { id: 'paques',        name: 'Pâques',                    easter: { before: 2, after: 1 }, colors: ['#8e5fb5', '#6f4594', '#4f8a5b'], icons: ['🐣', '🌷'], effect: 'icons', fall: ['🥚', '🐣', '🌷'],
       text: 'Joyeuses Pâques à toute l’équipe' },
     { id: 'fete-nationale', name: 'Fête nationale du Québec', from: [6, 24],  to: [6, 24],  colors: ['#0a4a99', '#073670', '#073670'], icons: ['⚜️', '⚜️'], effect: 'icons', fall: ['⚜️'],
@@ -60,6 +67,7 @@ const Occasions = (function () {
   const key = d => d.getMonth() * 100 + 100 + d.getDate();   // month 1-12 * 100 + day
 
   function matches(o, date) {
+    if (o.year && date.getFullYear() !== o.year) return false;   // a one-off event
     if (o.easter) {
       const sunday = easter(date.getFullYear());
       const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -110,9 +118,46 @@ const Occasions = (function () {
 
   const closedToday = (o, now) => store(() => localStorage.getItem(CLOSED_KEY)) === `${o.id}:${now.getFullYear()}-${key(now)}`;
 
+  let fireworksTimer = null;
+
   function removeFx() {
     const fx = document.querySelector('.occasion-fx');
     if (fx) fx.remove();
+    document.querySelectorAll('.occasion-fw-layer').forEach(e => e.remove());
+    if (fireworksTimer) { clearInterval(fireworksTimer); fireworksTimer = null; }
+  }
+
+  /** One firework: a ring of sparks of one colour that fly out and fade. */
+  function burst(layer, small) {
+    const colors = ['#f4c430', '#e8618c', '#4aa3df', '#6cc070', '#ffffff', '#ff8a3d'];
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    const fw = document.createElement('div');
+    fw.className = 'occasion-fw';
+    fw.style.left = (10 + Math.random() * 80).toFixed(1) + '%';
+    fw.style.top = (8 + Math.random() * 36).toFixed(1) + '%';
+    const n = small ? 10 : 18, reach = (small ? 45 : 70) + Math.random() * 40;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 2 * Math.PI, spark = document.createElement('i');
+      spark.style.setProperty('--dx', (Math.cos(a) * reach).toFixed(0) + 'px');
+      spark.style.setProperty('--dy', (Math.sin(a) * reach).toFixed(0) + 'px');
+      spark.style.background = color;
+      spark.style.boxShadow = '0 0 6px 1px ' + color;
+      fw.appendChild(spark);
+    }
+    layer.appendChild(fw);
+    setTimeout(() => fw.remove(), 1800);
+  }
+
+  function startFireworks(small) {
+    const layer = document.createElement('div');
+    layer.className = 'occasion-fw-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(layer);
+    setTimeout(() => { if (layer.isConnected) burst(layer, small); }, 300);
+    fireworksTimer = setInterval(() => {
+      if (!layer.isConnected) { clearInterval(fireworksTimer); fireworksTimer = null; return; }
+      burst(layer, small);
+    }, small ? 2600 : 1500);
   }
 
   function startFx(o) {
@@ -122,23 +167,39 @@ const Occasions = (function () {
     box.className = 'occasion-fx';
     box.setAttribute('aria-hidden', 'true');
     const small = window.innerWidth < 700;
-    const n = small ? 16 : 34;
+    const n = o.effect === 'image' ? (small ? 8 : 16) : (small ? 16 : 34);   // pictures are bigger: fewer of them
     const confetti = ['#f4c430', '#e8618c', '#4aa3df', '#6cc070', '#ffffff'];
     for (let i = 0; i < n; i++) {
       const s = document.createElement('span');
       s.className = 'occasion-fx__piece occasion-fx__piece--' + o.effect;
-      const size = o.effect === 'snow' ? 10 + Math.random() * 14 : o.effect === 'icons' ? 16 + Math.random() * 12 : 6 + Math.random() * 6;
+      // with a `mix` (Noël): one piece out of 7 is a character (Santa Claus) falling among the flakes, a bit bigger than a flake; the first piece stays a flake
+      const mixed = o.effect === 'snow' && o.mix && o.mix.length && i % 7 === 3;
+      if (mixed) s.className = 'occasion-fx__piece occasion-fx__piece--icons occasion-fx__piece--mix';
+      // with `alsoSnow` (Nouvel An): one piece out of 3, starting with the second, is a snowflake among the confetti
+      const flake = o.effect === 'confetti' && o.alsoSnow && i % 3 === 1;
+      if (flake) s.className = 'occasion-fx__piece occasion-fx__piece--snow';
+      const size = o.effect === 'image' ? (small ? 56 : 72) + Math.random() * 40 : mixed ? 24 + Math.random() * 12 : (o.effect === 'snow' || flake) ? 10 + Math.random() * 14 : o.effect === 'icons' ? 16 + Math.random() * 12 : 6 + Math.random() * 6;
       s.style.left = (Math.random() * 100).toFixed(1) + '%';
       s.style.fontSize = size.toFixed(0) + 'px';
       s.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + 's';
       s.style.animationDelay = '-' + (Math.random() * 18).toFixed(1) + 's';
       s.style.setProperty('--drift', ((Math.random() - 0.5) * 120).toFixed(0) + 'px');
-      if (o.effect === 'snow') s.textContent = '❄';
+      s.style.setProperty('--tilt', ((Math.random() - 0.5) * 50).toFixed(0) + 'deg');   // pictures sway a little instead of spinning round
+      if (mixed) s.textContent = o.mix[Math.floor(i / 7) % o.mix.length];
+      else if (o.effect === 'snow' || flake) s.textContent = '❄';
       else if (o.effect === 'icons') s.textContent = o.fall[i % o.fall.length];
+      else if (o.effect === 'image') {
+        const img = document.createElement('img');
+        img.alt = ''; img.draggable = false;
+        img.src = typeof siteUrl === 'function' ? siteUrl(o.fallImage) : o.fallImage;
+        s.style.width = size.toFixed(0) + 'px';
+        s.appendChild(img);
+      }
       else { s.style.width = size.toFixed(0) + 'px'; s.style.height = (size * 1.6).toFixed(0) + 'px'; s.style.background = confetti[i % confetti.length]; }
       box.appendChild(s);
     }
     document.body.appendChild(box);
+    if (o.fireworks) startFireworks(small);
   }
 
   /** Put the occasion on the page: header colours, banner, and the effect on the portal. */
