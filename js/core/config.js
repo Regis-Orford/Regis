@@ -127,6 +127,11 @@ const APP_CONFIG = {
     'ski-downhill':     { name: 'Ski - Descente (statut)', icon: '🎿', image: 'assets/map/Ski-Downhill_Map_web.jpg',                       width: 1670, height: 736 },
     // Ski-Downhill_Geolocalisation-map_web.jpg is Ski-Downhill_Geolocalisation-map.png (same 1404 x 932 px) as a lighter JPG.
     'ski-downhill-geo': { name: 'Ski - Descente (géolocalisation)', icon: '📍', image: 'assets/map/Ski-Downhill_Geolocalisation-map_web.jpg', width: 1404, height: 932 },
+    // The NEW uphill status map: day on the left half, night on the right half (from assets-source/map/Carte-rando-alpine-2025-26.png). The day
+    // map is the left half alone (the same pixels, so a day position is the same on both): the inspection app and the QR sheet use it.
+    // In use once a system admin switches to it (Administration > Sentiers, Firestore config/uphill_map); until then 'ski' above.
+    'ski-rando':        { name: 'Ski - Montée (jour et nuit)', icon: '⛷️', image: 'assets/map/Ski-Rando_JourNuit_web.jpg',                 width: 2400, height: 1204, statusOnly: true },   // statusOnly: no GPS calibration
+    'ski-rando-jour':   { name: 'Ski - Montée (jour)',     icon: '☀️', image: 'assets/map/Ski-Rando_Jour_web.jpg',                         width: 1200, height: 1204, statusOnly: true },
     // The illustrated map (Bike_Map.jpg, not to scale) resized to 1600 px wide
     'bike':             { name: 'Vélo (statut)',            icon: '🚵', image: 'assets/map/Bike_Map_web.jpg',                             width: 1600, height: 919 },
     'bike-geo':         { name: 'Vélo (géolocalisation)',   icon: '📍', image: 'assets/map/Bike_Geolocalisation_Map_web.jpg',              width: 1600, height: 919 }
@@ -167,7 +172,7 @@ const APP_CONFIG = {
       inspectionKinds: ['uphill', 'downhill'],
       medal: { kinds: ['uphill'], shelters: false },   // what counts for the season medal (js/services/badges.js): only the UPHILL trails in winter (no downhill, no shelters). Without this line (bike): every trail inspection counts
       staleKinds: ['uphill'],   // the "À inspecter" list (dashboard) is on for these kinds; add 'downhill' to turn it on there (js/services/inspection-gaps.js)
-      features: { shelters: true, snowCondition: true, weather: true },
+      features: { shelters: true, snowCondition: true, weather: true, regisTabs: true },   // regisTabs: Régis gère has two tabs (Ski alpin, Randonnée)
       publicTitle: 'État des sentiers de randonnée alpine',
       infractions: {
         faults: {
@@ -384,7 +389,10 @@ const APP_CONFIG = {
     regis: {
       title: 'Régis gère',
       items: [
-        { id: 'regis-manage', label: 'Tableau de bord', icon: '🏔️', href: 'pages/regis-manage.html' },
+        // Ski: two tabs of the same page (regis-manage.html, ?view=rando for the second): "Ski alpin" (descents and lifts) and "Randonnée" (uphill and pedestrian).
+        // The bike activity has the one dashboard (labelWhen: the label used when the network has that feature).
+        { id: 'regis-manage', label: 'Tableau de bord', labelWhen: { feature: 'regisTabs', label: 'Ski alpin' }, icon: '🏔️', href: 'pages/regis-manage.html' },
+        { id: 'regis-rando', label: 'Randonnée', icon: '🥾', href: 'pages/regis-manage.html?view=rando', requires: 'regisTabs' },
         { id: 'regis-log', label: 'Gestion', icon: '📋', href: 'pages/regis-log.html' },   // the status log, read only
         { id: 'regis-at', label: 'À une date', icon: '🕒', href: 'pages/regis-at.html', admin: true }   // the mountain at any date and hour (administrators)
       ]

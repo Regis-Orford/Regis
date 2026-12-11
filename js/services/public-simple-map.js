@@ -2,7 +2,7 @@
  * The simplified public maps: pages/public-downhill.html and pages/public-uphill.html.
  * ====================================================================================
  * One map per page (<body data-kind="downhill|uphill">), ski activity whatever the season: no banner, no links, no switches.
- * From the top: the numbers of the mountain, the map, the legend, the weather, the "mot du jour" (when its box is ticked), then
+ * From the top: the numbers of the mountain, the map, the legend, the weather, then
  * one grey line (copyright, last change, last check). Meant to be shown on a screen or placed in another website.
  * Data, as on pages/public-status.html: the public file first (rewritten by the function "publishStatus"; in the bike season
  * the ski activity is in the preview file), and the live Firestore listeners only when the file cannot be read.
@@ -16,13 +16,25 @@
   let allSectors = [];  // the card of a trail names its sector
   let mapSize = null;   // natural size of the map image; marker coordinates are pixels on it
   let lastWeather = null;
-  let lastMessage = null;
   let markers = null;
   let fallbackStarted = false;
+  let dayNight = false;   // the uphill page, once the new map (day | night side by side) is switched on
+  let shownMap = null;
+
+  /** The map image: chosen once the data says which uphill map is in use (never the old one flashing first) */
+  function showMap() {
+    const id = dayNight ? 'ski-rando' : TrailService.mapIdOf(kind);
+    if (id === shownMap) return;
+    shownMap = id;
+    mapSize = null;
+    el('map-wrapper').classList.toggle('ps-map__wrapper--daynight', dayNight);
+    document.querySelector('.ps-main').classList.toggle('ps-main--wide', dayNight);
+    MapService.showImage(el('map-image'), id);
+  }
 
   function render() {
     const trails = allTrails.filter(t => TrailService.kindOf(t) === kind).sort((a, b) => a.id.localeCompare(b.id, 'fr', { numeric: true }));
-    markers.draw(trails, mapSize);
+    markers.draw(dayNight ? TrailService.dayNightMarkers(trails) : trails, mapSize);
     const times = trails.map(t => t.lastUpdated && t.lastUpdated.toDate ? t.lastUpdated.toDate().getTime() : 0).filter(Boolean);
     el('last-update').textContent = times.length ? formatDateTime(new Date(Math.max(...times))) : '--';
     const html = MountainStats.html(MountainStats.compute(allTrails));
@@ -39,15 +51,6 @@
     panel.hidden = false;
   }
 
-  // The "mot du jour", at the bottom: only when its box was ticked, and never after its end (a file left unwritten, a screen left open)
-  function redrawMessage() {
-    const box = el('daily-message');
-    const m = lastMessage;
-    const show = !!(m && m.showOnSimplePages !== false && typeof m.text === 'string' && m.text.trim() && (!m.validUntil || Date.now() < new Date(m.validUntil).getTime()));
-    el('daily-message-text').textContent = show ? m.text : '';
-    box.hidden = !show;
-  }
-
   function showError(message) {
     el('loading').hidden = true;
     el('error').textContent = message;
@@ -60,8 +63,8 @@
     allTrails = snapshot.trails.filter(t => Network.matches(t) && t.archived !== true);
     allSectors = snapshot.sectors || [];
     lastWeather = snapshot.weather;
-    lastMessage = snapshot.message || null;
-    redrawMessage();
+    dayNight = kind === 'uphill' && snapshot.uphillMap === 'day-night';
+    showMap();
     if (snapshot.generatedAt) {
       el('data-checked').textContent = formatDateTime(snapshot.generatedAt);
       el('data-checked-wrap').hidden = false;
@@ -104,6 +107,7 @@
     await loadScript('https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js');
     if (!firebase.apps.length) firebase.initializeApp(APP_CONFIG.firebase);
     const fs = firebase.firestore();
+    if (kind === 'uphill') { dayNight = await TrailService.loadUphillMap(fs); TrailService.useNewUphillMap(false); showMap(); }
 
     fs.collection('trails').onSnapshot(snapshot => {
       // an empty snapshot from the local cache means "not connected yet", not "no trails"
@@ -136,7 +140,6 @@
       await startFirestore();
     }
     setInterval(redrawWeather, 10 * 60 * 1000);   // the "(ancien)" mark appears by itself on a screen left open
-    setInterval(redrawMessage, 60 * 1000);        // and yesterday's message goes by itself
   }
 
   function init() {
@@ -151,7 +154,7 @@
       render();
     };
     img.addEventListener('load', loaded);
-    MapService.showImage(img, TrailService.mapIdOf(kind));
+    if (kind !== 'uphill') showMap();   // the uphill map waits for the data: it says which of the two is in use
     if (img.complete) loaded();
 
     startData().catch(error => {
