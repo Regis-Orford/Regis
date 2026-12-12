@@ -382,7 +382,7 @@
     .trail-marker--current circle { fill: #dc2626; }
     .cal-map.is-placing .trail-marker { cursor: crosshair; }
     .trail-check { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; margin-bottom: 0.2rem; cursor: pointer; }
-    #tr-uphill[hidden], #tr-newpos[hidden], #tr-oldpos[hidden], #uphill-map-card[hidden] { display: none; }
+    #tr-uphill[hidden], #tr-newpos[hidden], #tr-oldpos[hidden] { display: none; }
   </style>
 </head>
 <body data-theme="light" data-module="admin" data-nav="admin" data-page="user-management">
@@ -842,12 +842,6 @@
           <button type="button" class="btn btn-primary" id="trail-new">➕ Nouveau sentier</button>
         </div>
 
-        <!-- Ski: which uphill status map is in use (config/uphill_map). Positions on the new one are set trail by trail below, before switching -->
-        <div class="trail-orphans" id="uphill-map-card" hidden>
-          <span id="uphill-map-text"></span>
-          <button type="button" class="btn btn-secondary btn-sm" id="uphill-map-switch"></button>
-        </div>
-
         <div class="trail-orphans" id="trail-orphan-banner" hidden>
           <span id="trail-orphan-text"></span>
           <button type="button" class="btn btn-secondary btn-sm" id="trail-orphan-show">Les afficher</button>
@@ -928,7 +922,7 @@
               <label class="form-label" for="tr-surface">Surface (acres) <span class="form-hint">(pour le % de surface ouverte)</span></label>
               <input type="text" inputmode="decimal" class="form-input" id="tr-surface">
             </div>
-            <!-- Uphill trails (ski): one status per box ticked; the positions on the new day | night map -->
+            <!-- Uphill trails (ski): one status per box ticked; the positions on the day | night map -->
             <div class="form-group" id="tr-uphill" hidden>
               <span class="form-label">Statuts de cette montée</span>
               <label class="trail-check"><input type="checkbox" id="tr-has-day"> ☀️ Jour</label>
@@ -937,7 +931,7 @@
               <label class="trail-check"><input type="checkbox" id="tr-inspect"> À inspecter <span class="form-hint">(dans Inspections)</span></label>
             </div>
             <div class="form-group" id="tr-newpos" hidden>
-              <span class="form-label">Position sur la nouvelle carte</span>
+              <span class="form-label">Position sur la carte</span>
               <div class="trail-position">
                 <button type="button" class="btn btn-secondary btn-sm" id="tr-place-day">☀️ Placer le jour</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="tr-place-night">🌙 Placer la nuit</button>
@@ -1428,26 +1422,6 @@
         <a class="btn btn-secondary btn-sm" href="qr-sheet.html">🔳 Ouvrir la planche à imprimer</a>
       </div>
 
-      <div class="data-export-section links-card" id="links-lifts-card" hidden>
-        <div class="data-export-section__header">
-          <span>🚠</span>
-          <h3>Code QR des remontées</h3>
-        </div>
-        <p class="data-export-section__description">
-          Page Remontées (état des remontées). Imprimez le code QR pour l'afficher à quelques endroits : un scan l'ouvre directement (connexion à Regis requise).
-        </p>
-        <div class="links-qr">
-          <div class="links-qr__image" id="links-lifts-qr" aria-label="Code QR de la page Remontées"></div>
-          <div class="links-qr__side">
-            <div class="links-row">
-              <a class="links-url" id="link-lifts" target="_blank" rel="noopener"></a>
-              <button class="btn btn-secondary btn-sm" type="button" data-copy="link-lifts">📋 Copier</button>
-            </div>
-            <a class="btn btn-secondary btn-sm" id="links-lifts-qr-download" download="qrcode-remontees.svg" hidden>⬇️ Télécharger le code QR</a>
-          </div>
-        </div>
-      </div>
-
     </div>
   </main>
 
@@ -1669,7 +1643,7 @@
       }
     }
 
-    function setupLinksTab(showVolunteers, showLifts) {
+    function setupLinksTab(showVolunteers) {
       const status = document.getElementById('link-public-status');
       status.href = status.textContent = pageLink('public-status.html');
       const list = document.getElementById('link-public-list');
@@ -1682,15 +1656,6 @@
         const volunteer = document.getElementById('link-volunteer');
         volunteer.href = volunteer.textContent = link;
         drawLinkQr(link, 'links-volunteer-qr', 'links-volunteer-qr-download');
-      }
-
-      // Remontées (ski): the lifts page, to print and scan
-      document.getElementById('links-lifts-card').hidden = !showLifts;
-      if (showLifts) {
-        const lifts = pageLink('meteo-lifts.html');
-        const a = document.getElementById('link-lifts');
-        a.href = a.textContent = lifts;
-        drawLinkQr(lifts, 'links-lifts-qr', 'links-lifts-qr-download');
       }
 
       document.querySelectorAll('[data-copy]').forEach(btn => {
@@ -2501,15 +2466,24 @@
       return value;
     }
 
-    // CSV of the trails and lifts as they are now: one row each, in words
+    // CSV of the trails and lifts as they are now: one row each, in words.
+    // status = the day status (empty for an uphill trail with no day status); statusNight / statusFoot only for an uphill trail that has them;
+    // statuses = which ones an uphill trail has; inspect = "À inspecter" (uphill only)
     function trailsCsvRows(trails) {
-      return trails.map(t => ({
-        id: t.id, network: t.network || '', number: t.number != null ? t.number : '', name: t.name || '', sector: t.sectorName || '',
-        kind: TrailService.kindLabel(TrailService.kindOf(t)), category: TrailService.typeLabel(t),
-        difficulty: TrailService.difficultyLabel(TrailService.difficultyOf(t)), lengthKm: t.length != null ? t.length : '',
-        surfaceAcres: TrailService.kindOf(t) === 'downhill' ? TrailService.surfaceOf(t) : '',
-        status: TrailService.statusWord(t), comment: TrailService.noteOf(t), hidden: t.archived === true ? 'Oui' : 'Non', lastUpdated: t.lastUpdated || ''
-      }));
+      return trails.map(t => {
+        const uphill = TrailService.kindOf(t) === 'uphill';
+        const word = shift => TrailService.hasShift(t, shift) ? TrailService.statusText(TrailService.shiftStatus(t, shift)) : '';
+        return {
+          id: t.id, network: t.network || '', number: t.number != null ? t.number : '', name: t.name || '', sector: t.sectorName || '',
+          kind: TrailService.kindLabel(TrailService.kindOf(t)), category: TrailService.typeLabel(t),
+          difficulty: TrailService.difficultyLabel(TrailService.difficultyOf(t)), lengthKm: t.length != null ? t.length : '',
+          surfaceAcres: TrailService.kindOf(t) === 'downhill' ? TrailService.surfaceOf(t) : '',
+          statuses: uphill ? ['day', 'night', 'foot'].filter(s => TrailService.hasShift(t, s)).map(s => TrailService.shiftOf(s).label).join(' | ') : '',
+          status: TrailService.hasShift(t, 'day') ? TrailService.statusWord(t) : '', statusNight: word('night'), statusFoot: word('foot'),
+          inspect: uphill ? (TrailService.isInspectable(t) ? 'Oui' : 'Non') : '',
+          comment: TrailService.noteOf(t), hidden: t.archived === true ? 'Oui' : 'Non', lastUpdated: t.lastUpdated || ''
+        };
+      });
     }
 
     // CSV of the status log: one row per change (or ignored recommendation), in words
@@ -3163,7 +3137,7 @@ Marie Tremblay,marie.tremblay@example.com,MotDePasse456,admin,,true,true,true,fa
             document.getElementById('volunteers-tab-btn').style.display = '';
             loadVolunteersTab();
           }
-          setupLinksTab(bikeAdmin, isCurrentUserSystemAdmin || myNetworks().includes('ski'));
+          setupLinksTab(bikeAdmin);
           document.getElementById('volunteers-select-all').addEventListener('change', (e) => toggleAllVolunteers(e.target.checked));
           document.getElementById('delete-selected-volunteers-btn').addEventListener('click', deleteSelectedVolunteers);
           document.getElementById('delete-all-volunteers-btn').addEventListener('click', deleteAllVolunteers);
