@@ -47,7 +47,7 @@
     .wx-heads { display: block; }
     .wx-head--second { display: none; }
     @media (min-width: 1100px) {
-      .wx-heads, #fields-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2.5rem; }
+      .wx-heads, .wx-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2.5rem; }
       .wx-head--second { display: grid; }
     }
     @media (max-width: 640px) {
@@ -58,6 +58,10 @@
       .wx-restore { position: static; }
     }
 
+    /* the form in two parts: the weather on top, the snow below a line */
+    .wx-part { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.35rem; }
+    .wx-snow-part { border-top: 2px solid var(--theme-text-secondary, #6b7280); margin-top: 0.9rem; padding-top: 0.6rem; }
+
     /* the snow totals, calculated */
     .wx-snow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; padding: 0.4rem 0.75rem; margin-bottom: 0.5rem; border-radius: 8px; background: var(--theme-bg, #f3f4f6); font-size: 0.9rem; }
     .wx-snow[hidden] { display: none; }
@@ -67,6 +71,14 @@
     main.main .content-section { margin-bottom: 0.6rem; }
     #weather-form .section-card__body { padding-top: 0.5rem; padding-bottom: 0.5rem; }
     .wx-row { padding: 0.15rem 0; }
+
+    /* the snow part: no source gives any of it, so the four boxes sit on ONE line, each under its name */
+    #snow-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem 1.25rem; }
+    .wx-row--snow { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 0.25rem; border-bottom: 0; }   /* a long name takes two lines: the boxes stay level */
+    .wx-row--snow .wx-input-wrap, .wx-row--snow .form-select { width: 100%; }
+    .wx-row--snow input.form-input { width: 100%; text-align: left; padding-left: 0.75rem; }
+    @media (max-width: 900px) { #snow-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 640px) { #snow-grid { grid-template-columns: 1fr; } }
 
     .wx-day { display: block; font-size: 0.8rem; color: var(--theme-text-secondary); }
     .wx-list-nav { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
@@ -101,11 +113,16 @@
           </div>
           <ul class="wx-web-notes" id="web-notes" hidden></ul>
 
-          <!-- Calculated from the "snow added" of the readings of the season: nothing to type or correct here -->
-          <div class="wx-snow" id="snow-totals" aria-live="polite" hidden></div>
-
+          <h3 class="wx-part">🌡️ Météo</h3>
           <div class="wx-heads" aria-hidden="true"><div class="wx-head"><div>Mesure</div><div>Env. Canada</div><div>Station</div><div>Votre valeur</div></div><div class="wx-head wx-head--second"><div>Mesure</div><div>Env. Canada</div><div>Station</div><div>Votre valeur</div></div></div>
-          <div id="fields-grid"></div>
+          <div class="wx-grid" id="fields-grid"></div>
+
+          <div class="wx-snow-part">
+            <h3 class="wx-part">❄️ Neige</h3>
+            <!-- Calculated from the "snow added" of the readings of the season: nothing to type or correct here -->
+            <div class="wx-snow" id="snow-totals" aria-live="polite" hidden></div>
+            <div id="snow-grid"></div>
+          </div>
 
           <div class="form-group" style="margin-top: 1rem;">
             <label class="form-label" for="comment">Commentaire <span class="form-hint">(optionnel)</span></label>
@@ -209,8 +226,11 @@
     }
 
     // ---- the form ----
+    // shown below the line, in the "Neige" part; every other measure is in the "Météo" part above
+    const SNOW_KEYS = ['newSnowCm', 'snowBase', 'snowType', 'snowCover'];
+
     function buildFields() {
-      el('fields-grid').innerHTML = WS.FIELDS.map(f => {
+      const rowHtml = f => {
         const unit = f.unit ? ` <span class="wx-unit">(${f.unit})</span>` : '';
         // choice: a drop-down (the id is its value); text: a drop-down whose value is the words themselves; number: a number box
         const input = f.type === 'choice'
@@ -219,14 +239,16 @@
             ? `<select class="form-select" id="in-${f.key}"><option value="">—</option>${Object.values(f.suggestions).map(label => `<option value="${escapeHtml(label)}">${escapeHtml(label)}</option>`).join('')}</select>`
             : `<input type="number" class="form-input" id="in-${f.key}" step="${f.step}" min="${f.min}" max="${f.max}" inputmode="decimal" autocomplete="off">`;
         // what no source gives (wind force, the snow depths and words) has no source at all: the box takes the room of the two source columns
-        const typedOnly = ['windForce', 'newSnowCm', 'snowType', 'snowBase', 'snowCover'].includes(f.key);
-        return `<div class="wx-row${typedOnly ? ' wx-row--typed' : ''}" data-key="${f.key}">
-          <label class="wx-label" for="in-${f.key}">${f.label}${unit}</label>
+        const snow = SNOW_KEYS.includes(f.key);   // the snow part has no source cells at all
+        return `<div class="wx-row${snow ? ' wx-row--snow' : ''}" data-key="${f.key}">
+          <label class="wx-label" for="in-${f.key}">${f.label}${unit}</label>${snow ? '' : `
           <div class="wx-web wx-web--none" id="web-${f.key}">—</div>
-          <div class="wx-station wx-station--none" id="station-${f.key}">—</div>
+          <div class="wx-station wx-station--none" id="station-${f.key}">—</div>`}
           <div class="wx-input-wrap">${input}<button type="button" class="wx-restore" data-restore="${f.key}" title="Reprendre la valeur de la station (ou d'Environnement Canada)">↺</button></div>
         </div>`;
-      }).join('');
+      };
+      el('fields-grid').innerHTML = WS.FIELDS.filter(f => !SNOW_KEYS.includes(f.key)).map(rowHtml).join('');
+      el('snow-grid').innerHTML = WS.FIELDS.filter(f => SNOW_KEYS.includes(f.key)).map(rowHtml).join('');
       WS.FIELDS.forEach(f => {
         el(`in-${f.key}`).addEventListener('input', () => { el(`in-${f.key}`).classList.remove('wx-from-station'); updateRestore(f.key); clearErrors(); });
         el(`in-${f.key}`).addEventListener('change', () => updateRestore(f.key));
@@ -265,6 +287,7 @@
     function showWebValues() {
       WS.FIELDS.forEach(f => {
         const box = el(`web-${f.key}`);
+        if (!box) { updateRestore(f.key); return; }   // the snow part: no source cells
         const w = webResult && webResult.fields && webResult.fields[f.key];
         if (!w) { box.className = 'wx-web wx-web--none'; box.textContent = '—'; }
         else {
@@ -512,7 +535,7 @@
         const season = await WS.list(db, firebase, WeatherPublic.seasonStartOf(now), new Date(now.getTime() + 86400000));
         const latest = season.length ? toDate(season[season.length - 1].recordedAt) : null;
         const t = WeatherPublic.snowTotals(WS.snowData(season, now), latest, now.getTime());
-        box.innerHTML = `<span>❄️ Neige 24 h <strong>${num(t.h24)} cm</strong></span><span>48 h <strong>${num(t.h48)} cm</strong></span><span>7 jours <strong>${num(t.d7)} cm</strong></span><span>Saison <strong>${num(t.season)} cm</strong></span>`
+        box.innerHTML = `<span>24 h <strong>${num(t.h24)} cm</strong></span><span>48 h <strong>${num(t.h48)} cm</strong></span><span>7 jours <strong>${num(t.d7)} cm</strong></span><span>Saison <strong>${num(t.season)} cm</strong></span>`
           + `<span>${t.lastAt ? `Dernière neige : <strong>${num(t.lastCm)} cm</strong>, le ${escapeHtml(WeatherPublic.snowWhen(t.lastAt))}` : 'Aucune neige ajoutée cette saison'}</span>`;
         box.hidden = false;
       } catch (err) {
