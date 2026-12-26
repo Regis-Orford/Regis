@@ -562,23 +562,20 @@
       const asLink = (text, tip) => insp ? `<button type="button" class="rg-link" data-act="inspection" data-id="${esc(t.id)}" title="${esc(tip || "Voir l'inspection")}">${text}</button>` : text;
       const nProblems = n => `${n} problème${n > 1 ? 's' : ''}`;
       // After the name, on the same line when it fits (it wraps under the name otherwise). Only what is worth a look:
-      //   - a recommendation (always); - a trail with no inspection this season; - an inspection that is not "good with no issue".
+      //   - a recommendation (always); - an inspection that is not "good with no issue".
       // A good inspection with nothing to report is just a small magnifier (tooltip: how long ago, the condition), the way in to the window.
+      // A trail with no inspection shows nothing.
       let note = '';
       if (rec) {
         const when = toDate(rec.at) || (insp && toDate(insp.date));
         const detail = [when ? `inspection du ${day(when)}` : '', rec.condition ? TrailService.conditionText(rec.condition) : '', rec.issueCount ? nProblems(rec.issueCount) : ''].filter(Boolean).join(' · ');
         note = `<span class="rg-note rg-note--reco">${asLink((rec.status === 'open' ? '<span class="rg-up">▲ Recommandation : ouvrir</span>' : '<span class="rg-down">▼ Recommandation : fermer</span>') + (detail ? ' (' + esc(detail) + ')' : ''))}</span>`;
-      } else if (!isLift && TrailService.isInspectable(t)) {
-        if (!insp) {
-          note = '<span class="rg-note">Pas d\'inspection cette saison</span>';
-        } else {
-          const issues = (insp.issues || []).length;
-          const summary = `${agoText(toDate(insp.date))} · ${TrailService.conditionText(insp.condition)}${issues ? ' · ' + nProblems(issues) : ''}`;
-          note = (insp.condition === 'good' && !issues)
-            ? `<button type="button" class="rg-link rg-peek" data-act="inspection" data-id="${esc(t.id)}" title="Dernière inspection : ${esc(summary)}" aria-label="Dernière inspection : ${esc(summary)}">🔍</button>`
-            : `<span class="rg-note">${asLink(esc(summary), 'Voir l\'inspection : ' + summary)}</span>`;
-        }
+      } else if (insp && !isLift && TrailService.isInspectable(t)) {
+        const issues = (insp.issues || []).length;
+        const summary = `${agoText(toDate(insp.date))} · ${TrailService.conditionText(insp.condition)}${issues ? ' · ' + nProblems(issues) : ''}`;
+        note = (insp.condition === 'good' && !issues)
+          ? `<button type="button" class="rg-link rg-peek" data-act="inspection" data-id="${esc(t.id)}" title="Dernière inspection : ${esc(summary)}" aria-label="Dernière inspection : ${esc(summary)}">🔍</button>`
+          : `<span class="rg-note">${asLink(esc(summary), 'Voir l\'inspection : ' + summary)}</span>`;
       }
       const arrow = rec
         ? `<button type="button" class="rg-arrow rg-arrow--${rec.status}" data-act="ignore" data-id="${esc(t.id)}" title="${rec.status === 'open' ? 'Une inspection recommande d\'ouvrir' : 'Une inspection recommande de fermer'}. Cliquer pour ignorer la recommandation." aria-label="Ignorer la recommandation">${rec.status === 'open' ? '▲' : '▼'}</button>`
