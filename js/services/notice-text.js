@@ -166,7 +166,7 @@
     }
 
     const hasMessage = messages.length > 0;
-    const about = [total ? 'Changements d’état (' + total + ')' : '', hasWeather ? (total || hasMessage ? 'météo' : 'Relevé météo') : '', hasMessage ? (total || hasWeather ? 'mot du jour' : 'Mot du jour') : ''].filter(Boolean);
+    const about = [total ? total + ' changement(s) d’état' : '',hasWeather ? (total || hasMessage ? 'météo' : 'Relevé météo') : '', hasMessage ? (total || hasWeather ? 'mot du jour' : 'Mot du jour') : ''].filter(Boolean);
     const words = about.length > 1 ? about.slice(0, -1).join(', ') + ' et ' + about[about.length - 1] : about[0];
     const subject = FILE_LABEL + ' – ' + words.charAt(0).toUpperCase() + words.slice(1);
     const foot = [];
